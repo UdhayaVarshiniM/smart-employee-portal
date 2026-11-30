@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, errMsg } from "./api";
 import { useAuth } from "./auth.jsx";
+import { Avatar, Icon, hue } from "./ui.jsx";
 
 const CATS = ["Leave/Attendance", "Payroll", "IT Support", "ID Card", "Work From Home", "General HR Enquiry"];
 const STATUSES = ["Submitted", "Under Review", "In Progress", "Resolved", "Rejected"];
@@ -104,23 +105,40 @@ export function RequestDetail() {
 }
 
 export function Employees() {
-  const [q, setQ] = useState(""); const [page, setPage] = useState(1); const [msg, setMsg] = useState(""); const [show, setShow] = useState(false);
-  const { data, loading, error, reload } = useFetch("/employees", { q, page, size: 10 });
   const blank = { employee_id: "", name: "", department: "", job_title: "", phone: "", email: "", password: "", role: "EMPLOYEE" };
-  const [f, setF] = useState(blank); const on = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const create = async (e) => { e.preventDefault(); try { await api.post("/employees", f); setF(blank); setShow(false); setMsg(""); reload(); } catch (x) { setMsg(errMsg(x)); } };
+  const [f, setF] = useState({ q: "", department: "", status: "", page: 1 });
+  const [msg, setMsg] = useState(""); const [show, setShow] = useState(false); const [form, setForm] = useState(blank);
+  const { data, loading, error, reload } = useFetch("/employees", { ...f, size: 8 });
+  const { data: dash } = useFetch("/dashboard/admin");
+  const depts = Object.keys(dash?.by_department || {}).sort();
+  const set = (k, v) => setF({ ...f, [k]: v, page: k === "page" ? v : 1 });
+  const on = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1;
+  const create = async (e) => { e.preventDefault(); try { await api.post("/employees", form); setForm(blank); setShow(false); setMsg(""); reload(); } catch (x) { setMsg(errMsg(x)); } };
   const deactivate = async (eid) => { if (!window.confirm(`Deactivate ${eid}? They will no longer be able to sign in.`)) return; try { await api.patch(`/employees/${eid}/deactivate`); reload(); } catch (x) { setMsg(errMsg(x)); } };
-  return (<><h1>Employee Directory</h1>{msg && <p role="alert" className="err">{msg}</p>}
-    <div className="filters"><input aria-label="Search employees" placeholder="Search name, ID, department" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /><button onClick={() => setShow(!show)}>{show ? "Cancel" : "Add employee"}</button></div>
+  return (<>
+    <label className="search"><Icon name="search" /><input aria-label="Search employees" placeholder="Search by name, ID or department…" value={f.q} onChange={(e) => set("q", e.target.value)} /></label>
+    <div className="dir-tools">
+      <select aria-label="Department" value={f.department} onChange={(e) => set("department", e.target.value)}><option value="">Department</option>{depts.map((d) => <option key={d}>{d}</option>)}</select>
+      <select aria-label="Status" value={f.status} onChange={(e) => set("status", e.target.value)}><option value="">Status</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
+      <button className="ghost" onClick={() => setF({ q: "", department: "", status: "", page: 1 })}>Clear all</button>
+      <button className="right" onClick={() => setShow(!show)}><Icon name="userplus" />{show ? "Cancel" : "Add Employee"}</button>
+    </div>
+    {msg && <p role="alert" className="err">{msg}</p>}
     {show && <form className="card form" onSubmit={create}>
       {[["employee_id", "Employee ID"], ["name", "Full name"], ["department", "Department"], ["job_title", "Job title"], ["phone", "Phone"], ["email", "Email"], ["password", "Temporary password (min 8)"]].map(([k, l]) =>
-        <label key={k}>{l}<input required={k !== "phone"} type={k === "password" ? "password" : k === "email" ? "email" : "text"} minLength={k === "password" ? 8 : undefined} value={f[k]} onChange={on(k)} /></label>)}
-      <label>Role<select value={f.role} onChange={on("role")}><option>EMPLOYEE</option><option>HR</option><option>ADMIN</option></select></label><button>Create</button></form>}
+        <label key={k}>{l}<input required={k !== "phone"} type={k === "password" ? "password" : k === "email" ? "email" : "text"} minLength={k === "password" ? 8 : undefined} value={form[k]} onChange={on(k)} /></label>)}
+      <label>Role<select value={form.role} onChange={on("role")}><option>EMPLOYEE</option><option>HR</option><option>ADMIN</option></select></label><button>Create</button></form>}
     <Wait loading={loading} error={error} />
-    {data && (data.items.length ? <div className="scroll"><table><thead><tr><th>ID</th><th>Name</th><th>Department</th><th>Title</th><th>Status</th><th></th></tr></thead><tbody>
-      {data.items.map((e) => <tr key={e.id}><td>{e.employee_id}</td><td>{e.name}</td><td>{e.department}</td><td>{e.job_title}</td><td>{e.status}</td>
-        <td>{e.status === "active" && <button onClick={() => deactivate(e.employee_id)}>Deactivate</button>}</td></tr>)}</tbody></table></div> : <p>No employees found.</p>)}
-    <div className="pager"><button disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button> Page {page} <button disabled={!data || page * 10 >= data.total} onClick={() => setPage(page + 1)}>Next</button></div></>);
+    {data && (data.items.length ? <div className="emp-grid">{data.items.map((e) =>
+      <article className="emp" key={e.id}>
+        <div className="emp-top"><Avatar name={e.name} size={56} dot={e.status === "active" ? "on" : "off"} />
+          <a className="icon-btn" href={"mailto:" + e.email} aria-label={"Email " + e.name}><Icon name="mail" /></a></div>
+        <h3>{e.name}</h3><p className="title">{e.job_title}</p><p className="meta">{e.employee_id} · {e.email}</p>
+        <div className="foot"><span className={"tag t" + hue(e.department)}>{e.department}</span>
+          {e.status === "active" ? <button className="ghost small" onClick={() => deactivate(e.employee_id)}>Deactivate</button> : <span className="muted">Inactive</span>}</div>
+      </article>)}</div> : <p>No employees found.</p>)}
+    <div className="pager"><button className="ghost" disabled={f.page <= 1} onClick={() => set("page", f.page - 1)}>Previous</button> Page {f.page} of {pages} <button className="ghost" disabled={f.page >= pages} onClick={() => set("page", f.page + 1)}>Next</button></div></>);
 }
 
 export function Notifications() {

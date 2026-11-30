@@ -8,7 +8,6 @@ from ..security import current_user, require, hash_pw
 
 router = APIRouter(prefix="/api/employees", tags=["employees"])
 
-
 class EmployeeIn(BaseModel):
     employee_id: str = Field(min_length=2, max_length=20)
     name: str = Field(min_length=2, max_length=80)
@@ -19,14 +18,12 @@ class EmployeeIn(BaseModel):
     password: str = Field(min_length=8)
     role: Literal["EMPLOYEE", "HR", "ADMIN"] = "EMPLOYEE"
 
-
 class EmployeeUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=2, max_length=80)
     department: Optional[str] = Field(None, min_length=2, max_length=60)
     job_title: Optional[str] = Field(None, min_length=2, max_length=60)
     phone: Optional[str] = Field(None, max_length=20)
     role: Optional[Literal["EMPLOYEE", "HR", "ADMIN"]] = None
-
 
 def get_or_404(eid):
     e = db.employees.find_one({"employee_id": eid})
@@ -52,11 +49,15 @@ def create(body: EmployeeIn, admin=Depends(require("ADMIN"))):
 
 
 @router.get("")
-def list_employees(q: Optional[str] = None, page: int = Query(1, ge=1), size: int = Query(10, ge=1, le=50), _=Depends(require("ADMIN"))):
+def list_employees(q: Optional[str] = None, department: Optional[str] = None, status: Optional[str] = None, page: int = Query(1, ge=1), size: int = Query(10, ge=1, le=50), _=Depends(require("ADMIN"))):
     f = {}
     if q:
         rx = {"$regex": re.escape(q), "$options": "i"}
         f["$or"] = [{"name": rx}, {"employee_id": rx}, {"department": rx}]
+    if department:
+        f["department"] = department
+    if status:
+        f["status"] = status
     items = db.employees.find(f).sort("employee_id", 1).skip((page - 1) * size).limit(size)
     return {"items": clean(list(items)), "total": db.employees.count_documents(f), "page": page, "size": size}
 

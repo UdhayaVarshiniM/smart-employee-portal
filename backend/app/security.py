@@ -10,8 +10,10 @@ ph = PasswordHash.recommended()  # Argon2
 bearer = HTTPBearer(auto_error=False)
 
 
-def hash_pw(p): return ph.hash(p)
-def verify_pw(p, h): return ph.verify(p, h)
+def hash_pw(p): 
+    return ph.hash(p)
+def verify_pw(p, h): 
+    return ph.verify(p, h)
 
 
 def make_token(user):
